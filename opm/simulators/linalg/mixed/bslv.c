@@ -80,7 +80,8 @@ void bslv_init(bslv_memory *mem, double tol, int max_iter, bsr_matrix const *A, 
             mem->prec_apply     = prec_mapply2c;
             break;
         case 3:
-            mem->bsr_spmv       = bsr_vmspmv3;
+            //mem->bsr_spmv       = bsr_vmspmv3;
+            mem->bsr_spmv       = bsr_vdspmv3;
             mem->prec_factorize = prec_ilu0_factorize3;
             mem->prec_apply     = prec_mapply3c;
             break;

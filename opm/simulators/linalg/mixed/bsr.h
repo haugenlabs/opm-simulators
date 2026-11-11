@@ -83,6 +83,8 @@ void bsr_vmspmv2(bsr_matrix *A, const double *x, double *y);
 void bsr_vmspmv3(bsr_matrix *A, const double *x, double *y);
 void bsr_vmspmv4(bsr_matrix *A, const double *x, double *y);
 
+
+void bsr_vdspumv3(bsr_matrix *A, const double *x, double *y, double alpha);
 /**
  * @brief Sparse matrix-vector multiplication in double precision.
  *

@@ -31,7 +31,8 @@ class MixedMatrixWrapper
     //! @param nnz number of nonzero blocks
     MixedMatrixWrapper(int nrows, int nnz)
     {
-        nnz_=nnz;
+        use_mixed_precision_ = false;
+        nnz_ = nnz;
         M_ = bsr_alloc();
         bsr_init(M_, nrows, nnz, block_size);
     }
@@ -79,6 +80,7 @@ class MixedMatrixWrapper
     private:
     int nnz_;
     bsr_matrix  *M_;
+    bool use_mixed_precision_;
 };
 
 //! @brief mixed-precision block-sparse matrix-vector multiplication
@@ -97,7 +99,7 @@ mv(const Vector& x, Vector& y) const
     int constexpr b = block_size;
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::mv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspmv2(M_, &x[0][0], &y[0][0]);
-    else if constexpr(b==3) bsr_vmspmv3(M_, &x[0][0], &y[0][0]);
+    else if constexpr(b==3) bsr_vdspmv3(M_, &x[0][0], &y[0][0]);
     else if constexpr(b==4) bsr_vmspmv4(M_, &x[0][0], &y[0][0]);
     else
     {
@@ -147,7 +149,7 @@ umv(const Vector& x, Vector& y) const
     int constexpr b = block_size;
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::umv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspumv2(M_, &x[0][0], &y[0][0], 1.0);
-    else if constexpr(b==3) bsr_vmspumv3(M_, &x[0][0], &y[0][0], 1.0);
+    else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], 1.0);
     else if constexpr(b==4) bsr_vmspumv4(M_, &x[0][0], &y[0][0], 1.0);
     else {OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::umv does not support block size == 1!\n");}
 }
@@ -169,7 +171,7 @@ usmv(double alpha, const Vector& x, Vector& y) const
     int constexpr b = block_size;
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::usmv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspumv2(M_, &x[0][0], &y[0][0], alpha);
-    else if constexpr(b==3) bsr_vmspumv3(M_, &x[0][0], &y[0][0], alpha);
+    else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], alpha);
     else if constexpr(b==4) bsr_vmspumv4(M_, &x[0][0], &y[0][0], alpha);
     else
     {
@@ -218,10 +220,22 @@ update(double const *data)
     int constexpr b = block_size;
     int constexpr bb=b*b;
     double B[bb];
-    for(int k=0;k<nnz_;k++)
+
+    if (use_mixed_precision_)
     {
-        for(int i=0;i<b;i++) for(int j=0;j<b;j++) B[b*j+i] = data[bb*k + b*i + j];
-        for(int i=0;i<bb;i++) M_->flt[bb*k + i] = B[i];
+        for(int k=0;k<nnz_;k++)
+        {
+            for(int i=0;i<b;i++) for(int j=0;j<b;j++) B[b*j+i] = data[bb*k + b*i + j];
+            for(int i=0;i<bb;i++) M_->flt[bb*k + i] = B[i];
+        }
+    }
+    else
+    {
+        for(int k=0;k<nnz_;k++)
+        {
+            for(int i=0;i<b;i++) for(int j=0;j<b;j++) B[b*j+i] = data[bb*k + b*i + j];
+            for(int i=0;i<bb;i++) M_->dbl[bb*k + i] = B[i];
+        }
     }
 }
 
