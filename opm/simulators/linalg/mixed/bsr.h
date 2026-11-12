@@ -85,6 +85,7 @@ void bsr_vmspmv4(bsr_matrix *A, const double *x, double *y);
 
 
 void bsr_vdspumv3(bsr_matrix *A, const double *x, double *y, double alpha);
+void bsr_vdspumv4(bsr_matrix *A, const double *x, double *y, double alpha);
 /**
  * @brief Sparse matrix-vector multiplication in double precision.
  *
@@ -97,6 +98,7 @@ void bsr_vdspumv3(bsr_matrix *A, const double *x, double *y, double alpha);
  * @param y Pointer to output vector.
  */
 void bsr_vdspmv3(bsr_matrix *A, const double *x, double *y);
+void bsr_vdspmv4(bsr_matrix *A, const double *x, double *y);
 
 /**
  * @brief Make single-precision copy of double-precision values.

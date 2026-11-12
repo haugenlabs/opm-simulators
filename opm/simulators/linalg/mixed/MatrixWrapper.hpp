@@ -100,7 +100,7 @@ mv(const Vector& x, Vector& y) const
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::mv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspmv2(M_, &x[0][0], &y[0][0]);
     else if constexpr(b==3) bsr_vdspmv3(M_, &x[0][0], &y[0][0]);
-    else if constexpr(b==4) bsr_vmspmv4(M_, &x[0][0], &y[0][0]);
+    else if constexpr(b==4) bsr_vdspmv4(M_, &x[0][0], &y[0][0]);
     else
     {
         int nrows = M_->nrows;
@@ -150,7 +150,7 @@ umv(const Vector& x, Vector& y) const
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::umv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspumv2(M_, &x[0][0], &y[0][0], 1.0);
     else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], 1.0);
-    else if constexpr(b==4) bsr_vmspumv4(M_, &x[0][0], &y[0][0], 1.0);
+    else if constexpr(b==4) bsr_vdspumv4(M_, &x[0][0], &y[0][0], 1.0);
     else {OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::umv does not support block size == 1!\n");}
 }
 
@@ -172,7 +172,7 @@ usmv(double alpha, const Vector& x, Vector& y) const
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::usmv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspumv2(M_, &x[0][0], &y[0][0], alpha);
     else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], alpha);
-    else if constexpr(b==4) bsr_vmspumv4(M_, &x[0][0], &y[0][0], alpha);
+    else if constexpr(b==4) bsr_vdspumv4(M_, &x[0][0], &y[0][0], alpha);
     else
     {
         int nrows = M_->nrows;
