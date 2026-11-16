@@ -35,6 +35,19 @@ class MixedMatrixWrapper
         nnz_ = nnz;
         M_ = bsr_alloc();
         bsr_init(M_, nrows, nnz, block_size);
+
+        int constexpr b = block_size;
+        if constexpr(b==3)
+        {
+            bsr_spmv_  = use_mixed_precision_ ? bsr_vmspmv3  : bsr_vdspmv3;
+            bsr_spumv_ = use_mixed_precision_ ? bsr_vmspumv3 : bsr_vdspumv3;
+        }
+        else if constexpr(b==4)
+        {
+            bsr_spmv_  = use_mixed_precision_ ? bsr_vmspmv4  : bsr_vdspmv4;
+            bsr_spumv_ = use_mixed_precision_ ? bsr_vmspumv4 : bsr_vdspumv4;
+        }
+
     }
 
     //! @brief destructor
@@ -81,6 +94,9 @@ class MixedMatrixWrapper
     int nnz_;
     bsr_matrix  *M_;
     bool use_mixed_precision_;
+
+    void (*bsr_spmv_)(bsr_matrix *A, const double *x, double *y);
+    void (*bsr_spumv_)(bsr_matrix *A, const double *x, double *y, double alpha);
 };
 
 //! @brief mixed-precision block-sparse matrix-vector multiplication
@@ -99,8 +115,9 @@ mv(const Vector& x, Vector& y) const
     int constexpr b = block_size;
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::mv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspmv2(M_, &x[0][0], &y[0][0]);
-    else if constexpr(b==3) bsr_vdspmv3(M_, &x[0][0], &y[0][0]);
-    else if constexpr(b==4) bsr_vdspmv4(M_, &x[0][0], &y[0][0]);
+//    else if constexpr(b==3) bsr_vdspmv3(M_, &x[0][0], &y[0][0]);
+//    else if constexpr(b==4) bsr_vdspmv4(M_, &x[0][0], &y[0][0]);
+    else if constexpr(b<5) bsr_spmv_(M_, &x[0][0], &y[0][0]);
     else
     {
         int nrows = M_->nrows;
@@ -149,9 +166,10 @@ umv(const Vector& x, Vector& y) const
     int constexpr b = block_size;
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::umv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspumv2(M_, &x[0][0], &y[0][0], 1.0);
-    else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], 1.0);
-    else if constexpr(b==4) bsr_vdspumv4(M_, &x[0][0], &y[0][0], 1.0);
-    else {OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::umv does not support block size == 1!\n");}
+//    else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], 1.0);
+//    else if constexpr(b==4) bsr_vdspumv4(M_, &x[0][0], &y[0][0], 1.0);
+    else if constexpr(b<5) bsr_spumv_(M_, &x[0][0], &y[0][0], 1.0);
+    else {OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::umv does not support block size > 4!\n");}
 }
 
 //! @brief mixed-precision block-sparse matrix-vector multiplication
@@ -171,8 +189,9 @@ usmv(double alpha, const Vector& x, Vector& y) const
     int constexpr b = block_size;
     if      constexpr(b==1){OPM_THROW(std::invalid_argument, "MixedMatrixWrapper::usmv does not support block size == 1!\n");}
     else if constexpr(b==2) bsr_vmspumv2(M_, &x[0][0], &y[0][0], alpha);
-    else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], alpha);
-    else if constexpr(b==4) bsr_vdspumv4(M_, &x[0][0], &y[0][0], alpha);
+//    else if constexpr(b==3) bsr_vdspumv3(M_, &x[0][0], &y[0][0], alpha);
+//    else if constexpr(b==4) bsr_vdspumv4(M_, &x[0][0], &y[0][0], alpha);
+    else if constexpr(b<5) bsr_spumv_(M_, &x[0][0], &y[0][0], alpha);
     else
     {
         int nrows = M_->nrows;
