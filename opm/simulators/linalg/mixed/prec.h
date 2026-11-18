@@ -68,6 +68,7 @@ void prec_ilu0_factorize2(prec_t *P, bsr_matrix *A, bool use_dilu);
 void prec_ilu0_factorize3(prec_t *P, bsr_matrix *A, bool use_dilu);
 void prec_ilu0_factorize4(prec_t *P, bsr_matrix *A, bool use_dilu);
 
+void prec_ilu0_factorize3b(prec_t *P, bsr_matrix *A, double const *dbl, bool use_dilu);
 /**
  * @brief Preconditioner application in mixed-precision.
  *

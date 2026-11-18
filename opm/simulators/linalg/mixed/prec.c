@@ -195,17 +195,17 @@ void mat3_inv(double *invA, const double *A)
     for(int k=0;k<9;k++) invA[k]=M[k]/detA;
 }
 
-static inline void vec_copy4(double *y, double const *x)
-{
-    for(int i=0;i<4;i++) y[i]=x[i];
-}
-
 /**
  * @brief vector copy of 9-element vectors.
  *
  * @param y Pointer to output vector.
  * @param x Pointer to input vector.
  */
+static inline void vec_copy4(double *y, double const *x)
+{
+    for(int i=0;i<4;i++) y[i]=x[i];
+}
+
 static inline void vec_copy9(double *y, double const *x)
 {
     for(int i=0;i<9;i++) y[i]=x[i];
@@ -215,6 +215,25 @@ static inline void vec_copy16(double *y, double const *x)
 {
     for(int i=0;i<16;i++) y[i]=x[i];
 }
+
+static inline void vec_downcast9(float *y, double const *x)
+{
+    for(int i=0;i<9;i++) y[i]=x[i];
+}
+
+/**
+ * @brief matrix transpose
+*/
+
+static inline void mat_trans3(double *AT, double const *A)
+{
+    int const N=3;
+    int const NN=N*N;
+    double B[NN];
+    for(int i=0;i<N;i++) for(int j=0;j<N;j++) B[N*j+i] = A[N*i + j];
+    for(int i=0;i<NN;i++) AT[i] = B[i];
+}
+
 
 /**
  * @brief In-place right matrix-matrix multiplication for 3x3 matrices.
@@ -252,6 +271,34 @@ void mat3_rmul(double *A, double const *B)
     }
 }
 
+void mat3_rmul2(double *C, double const *A, double const *B)
+{
+    // load left hand matrix
+    __m256d vA[3];
+    vA[0] = _mm256_loadu_pd(A+0);
+    vA[1] = _mm256_loadu_pd(A+3);
+    vA[2] = _mm256_loadu_pd(A+6);
+
+    for(int j=0;j<3;j++)
+    {
+        // load column j of B matrix
+        __m256d vbj   = _mm256_loadu_pd(B+3*j);
+
+        // multiply matrix A with column j of matrix B
+        __m256d vAB[3];
+        vAB[0] = vA[0]*_mm256_permute4x64_pd(vbj,0x00);
+        vAB[1] = vA[1]*_mm256_permute4x64_pd(vbj,0x55); // 0b01010101
+        vAB[2] = vA[2]*_mm256_permute4x64_pd(vbj,0xAA); // 0b10101010
+
+        __m256d vz = vAB[0] + vAB[1] + vAB[2];
+
+        // Store result in  column j of matrix A
+        double z[4];
+        _mm256_store_pd(z,vz);
+        for(int k=0;k<3;k++) C[3*j+k]=z[k];
+    }
+}
+
 /**
  * @brief In-place left matrix-matrix multiplication for 3x3 matrices.
  *
@@ -285,6 +332,35 @@ void mat3_lmul(double const *A, double *B)
         double z[4];
         _mm256_store_pd(z,vz);
         for(int k=0;k<3;k++) B[3*j+k]=z[k];
+    }
+}
+
+void mat3_lmul2(double const *A, double const *B, float *BT)
+{
+    // load left hand matrix
+    __m256d vA[3];
+    vA[0] = _mm256_loadu_pd(A+0);
+    vA[1] = _mm256_loadu_pd(A+3);
+    vA[2] = _mm256_loadu_pd(A+6);
+
+    for(int j=0;j<3;j++)
+    {
+        // load column j of B matrix
+        __m256d vbj   = _mm256_loadu_pd(B+3*j);
+
+        // multiply matrix A with column j of matrix B
+        __m256d vAB[3];
+        vAB[0] = vA[0]*_mm256_permute4x64_pd(vbj,0x00);
+        vAB[1] = vA[1]*_mm256_permute4x64_pd(vbj,0x55); // 0b01010101
+        vAB[2] = vA[2]*_mm256_permute4x64_pd(vbj,0xAA); // 0b10101010
+
+        //__m256d vz = vAB[0] + vAB[1] + vAB[2];
+        __m128 vz = _mm256_cvtpd_ps(vAB[0] + vAB[1] + vAB[2]);
+
+        // Store result in  column j of matrix B
+        float z[4];
+        _mm_store_ps(z,vz);
+        for(int k=0;k<3;k++) BT[3*j+k]=z[k];
     }
 }
 
@@ -478,6 +554,94 @@ void prec_ilu0_factorize3(prec_t *P, bsr_matrix *A, bool use_dilu)
         {
             //scale row i of U
             mat3_lmul(scale,U->dbl+k*bb);
+        }
+
+    }
+}
+
+void prec_ilu0_factorize3b(prec_t *P, bsr_matrix *A, double const *dbl, bool use_dilu)
+{
+    int nrows = A->nrows;
+    int b     = A->b;
+    int bb    = b*b;
+
+    bsr_matrix *L=P->L;
+    bsr_matrix *D=P->D;
+    bsr_matrix *U=P->U;
+
+    // Splitting values of A into L, D, and U, respectively
+    int kU=0;
+    for(int i=0;i<nrows;i++)
+    {
+        for (int k=A->rowptr[i];k<A->rowptr[i+1];k++)
+        {
+            int j=A->colidx[k];
+            if(j<i)       // struct-transpose of L
+            {
+                int kL = L->rowptr[j];
+                //vec_copy9(L->dbl + bb*kL, A->dbl + bb*k);
+                mat_trans3(L->dbl + bb*kL, dbl + bb*k);
+                L->rowptr[j]++;
+            }
+            else if(j==i) // struct-copy of D
+            {
+                //vec_copy9(D->dbl + bb*i, A->dbl + bb*k);
+                mat_trans3(D->dbl + bb*i, dbl + bb*k);
+            }
+            else if(j>i) // struct-copy of U
+            {
+                //vec_copy9(U->dbl + bb*kU, A->dbl + bb*k);
+                mat_trans3(U->dbl + bb*kU, dbl + bb*k);
+                kU++;
+            }
+        }
+    }
+    // reset rowptr of L
+    for(int i=nrows;i>0;i--) L->rowptr[i]=L->rowptr[i-1];
+    L->rowptr[0]=0;
+
+    // Factorizing
+    int idx=0;
+    int next = use_dilu ? A->nnz : P->offsets[idx][0];
+    double scale[9]; //hard-coded to 3x3 blocks for now
+    for(int i=0;i<A->nrows;i++)
+    {
+        mat3_inv(scale,D->dbl+i*bb);
+        vec_copy9(D->dbl+bb*i, scale); //store inverse instead to simplify application --> straight to float?
+        //vec_downcast9(D->flt+bb*i, scale); //store inverse instead to simplify application
+        for(int k=L->rowptr[i];k<L->rowptr[i+1];k++)
+        {
+            //scale column i of L
+            mat3_rmul(L->dbl+k*bb,scale); //--> straight to float?
+            //double LD[9];
+            //mat3_rmul2(LD,L->dbl+k*bb,scale); //--> straight to float?
+
+            //update diagonal D
+            int j=L->colidx[k];
+            mat3_vfms(D->dbl+j*bb,L->dbl+k*bb,U->dbl+k*bb);
+            //mat3_vfms(D->dbl+j*bb,LD,U->dbl+k*bb);
+            //vec_downcast9(L->flt+k*bb, LD);
+        }
+
+        while(next<U->rowptr[i+1])
+        {
+            int ij = P->offsets[idx][0];
+            int ik = P->offsets[idx][1];
+            int jk = P->offsets[idx][2];
+
+            //update off-diagonals L and U
+            mat3_vfms(U->dbl+jk*bb,L->dbl+ij*bb,U->dbl+ik*bb);
+            mat3_vfms(L->dbl+jk*bb,L->dbl+ik*bb,U->dbl+ij*bb);
+
+            //update marker
+            next=P->offsets[++idx][0];
+        }
+
+        for(int k=L->rowptr[i];k<L->rowptr[i+1];k++)
+        {
+            //scale row i of U
+            mat3_lmul(scale,U->dbl+k*bb); //--> straight to float?
+            //mat3_lmul2(scale,U->dbl+k*bb,U->flt+k*bb); //--> straight to float?
         }
 
     }

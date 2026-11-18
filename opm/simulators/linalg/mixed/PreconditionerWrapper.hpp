@@ -159,20 +159,23 @@ template <class M, class X, class Y>
 void MixedPreconditioner<M,X,Y>::
 update ()
 {
+
     // transpose each dense block to make them column-major
     constexpr int N = block_size;
     constexpr int NN=N*N;
 
+#if 0
     double B[NN];
     for(int k=0;k<nnz_;k++)
     {
         for(int i=0;i<N;i++) for(int j=0;j<N;j++) B[N*j+i] = double_data_[NN*k + N*i + j];
         for(int i=0;i<NN;i++) mixed_matrix_->dbl[NN*k + i] = B[i];
     }
-
+#endif
     if      constexpr(N==1){OPM_THROW(std::invalid_argument, "MixedMatrixPreconditioner::update does not support block size == 1!\n");}
     else if constexpr(N==2) prec_ilu0_factorize2(prec_, mixed_matrix_, use_dilu_);
-    else if constexpr(N==3) prec_ilu0_factorize3(prec_, mixed_matrix_, use_dilu_);
+    //else if constexpr(N==3) prec_ilu0_factorize3(prec_, mixed_matrix_, use_dilu_);
+    else if constexpr(N==3) prec_ilu0_factorize3b(prec_, mixed_matrix_, double_data_, use_dilu_);
     else if constexpr(N==4) prec_ilu0_factorize4(prec_, mixed_matrix_, use_dilu_);
     else
     {
@@ -253,7 +256,7 @@ update ()
         //prec_test(); getchar();
     }
 
-    prec_downcast(prec_);
+    prec_downcast(prec_); //--> fuse or embed?
 }
 
 //! @brief Mixed-precision ilu0/dilu application
