@@ -234,6 +234,36 @@ static inline void mat_trans3(double *AT, double const *A)
     for(int i=0;i<NN;i++) AT[i] = B[i];
 }
 
+static inline void mat_vtrans3(double *AT, double const *A)
+{
+    __m256i mask = _mm256_setr_epi64x(-1, -1, -1, 0);
+
+    // 1. Load rows
+    __m256d r0 = _mm256_loadu_pd(A);              // [1, 2, 3, ?]
+    __m256d r1 = _mm256_loadu_pd(A + 3);          // [4, 5, 6, ?]
+    __m256d r2 = _mm256_maskload_pd(A + 6, mask); // [7, 8, 9, 0]
+
+    // 2. Interleave row 0 and row 1 within 128-bit lanes
+    __m256d t0 = _mm256_unpacklo_pd(r0, r1); // [1, 4, 3, 6]
+    __m256d t1 = _mm256_unpackhi_pd(r0, r1); // [2, 5, ?, ?]
+
+    // 3. Assemble transposed columns
+    // Col 0: [1, 4, 7, 8]
+    __m256d col0 = _mm256_permute2f128_pd(t0, r2, 0x20);
+
+    // Col 1: Move m21 (8) from r2[1] into lane 2, then blend with t1 [2, 5] -> [2, 5, 8, 0]
+    __m256d r2_m21 = _mm256_permute4x64_pd(r2, _MM_SHUFFLE(3, 1, 1, 0)); // [7, 8, 8, 0]
+    __m256d col1   = _mm256_blend_pd(t1, r2_m21, 0b1100);                // [2, 5, 8, 0]
+
+    // Col 2: Move [3, 6] to low lane, then blend [9, 0] from r2 into high lane -> [3, 6, 9, 0]
+    __m256d t0_hi = _mm256_permute4x64_pd(t0, _MM_SHUFFLE(1, 0, 3, 2)); // [3, 6, 1, 4]
+    __m256d col2  = _mm256_blend_pd(t0_hi, r2, 0b1100);                 // [3, 6, 9, 0]
+
+    // 4. Store transposed columns
+    _mm256_storeu_pd(AT, col0);              // Writes [1, 4, 7] (+ temporary 8)
+    _mm256_storeu_pd(AT + 3, col1);          // Writes [2, 5, 8] (+ temporary 0)
+    _mm256_maskstore_pd(AT + 6, mask, col2); // Writes [3, 6, 9] safely
+}
 
 /**
  * @brief In-place right matrix-matrix multiplication for 3x3 matrices.
@@ -607,8 +637,8 @@ void prec_ilu0_factorize3b(prec_t *P, bsr_matrix *A, double const *dbl, bool use
     for(int i=0;i<A->nrows;i++)
     {
         mat3_inv(scale,D->dbl+i*bb);
-        vec_copy9(D->dbl+bb*i, scale); //store inverse instead to simplify application --> straight to float?
-        //vec_downcast9(D->flt+bb*i, scale); //store inverse instead to simplify application
+        //vec_copy9(D->dbl+bb*i, scale); //store inverse instead to simplify application --> straight to float?
+        vec_downcast9(D->flt+bb*i, scale); //store inverse instead to simplify application
         for(int k=L->rowptr[i];k<L->rowptr[i+1];k++)
         {
             //scale column i of L
@@ -639,9 +669,10 @@ void prec_ilu0_factorize3b(prec_t *P, bsr_matrix *A, double const *dbl, bool use
 
         for(int k=L->rowptr[i];k<L->rowptr[i+1];k++)
         {
+            vec_downcast9(L->flt+bb*k, L->dbl+bb*k);
             //scale row i of U
-            mat3_lmul(scale,U->dbl+k*bb); //--> straight to float?
-            //mat3_lmul2(scale,U->dbl+k*bb,U->flt+k*bb); //--> straight to float?
+            //mat3_lmul(scale,U->dbl+k*bb); //--> straight to float?
+            mat3_lmul2(scale,U->dbl+k*bb,U->flt+k*bb); //--> straight to float?
         }
 
     }
