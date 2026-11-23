@@ -23,7 +23,7 @@ class MixedPreconditioner : public Dune::PreconditionerWithUpdate<X, Y>
     //!
     //! @param A block-sparse matrix
     //! @param use_dilu toggle between dilu or ilu0 factorization
-    MixedPreconditioner(const M& A, bool use_dilu = false)
+    MixedPreconditioner(const M& A, size_t interior, bool use_dilu = false)
     {
         // Access double precision matrix data
         int nrows = A.N();
@@ -62,6 +62,9 @@ class MixedPreconditioner : public Dune::PreconditionerWithUpdate<X, Y>
         // perform matrix factorization
         update();
     };
+
+    MixedPreconditioner(const M& A, bool use_dilu = false)
+        : MixedPreconditioner(A, A.N(), use_dilu) {}
 
     //! @brief destructor
     ~MixedPreconditioner()

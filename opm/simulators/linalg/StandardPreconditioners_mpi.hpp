@@ -181,7 +181,8 @@ struct StandardPreconditioners
                 OPM_THROW(std::logic_error, "mixed-ilu0 is not available for floats");
                 return nullptr;
             } else {
-                return wrapBlockPreconditioner<MixedPreconditioner<M,V,V>>(comm, op.getmat());
+                size_t interior = interiorIfGhostLast(comm);
+                return wrapBlockPreconditioner<MixedPreconditioner<M,V,V>>(comm, op.getmat(), interior);
             }
         });
         F::addCreator("mixed-dilu", [](const O& op, const P& /*prm*/, const std::function<V()>&, std::size_t, const C& comm) {
@@ -189,7 +190,8 @@ struct StandardPreconditioners
                 OPM_THROW(std::logic_error, "mixed-dilu is not available for floats");
                 return nullptr;
             } else {
-                return wrapBlockPreconditioner<MixedPreconditioner<M,V,V>>(comm, op.getmat(), true);
+                size_t interior = interiorIfGhostLast(comm);
+                return wrapBlockPreconditioner<MixedPreconditioner<M,V,V>>(comm, op.getmat(), interior, true);
             }
         });
 #endif
