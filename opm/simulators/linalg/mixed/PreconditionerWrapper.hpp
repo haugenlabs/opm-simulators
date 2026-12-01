@@ -26,14 +26,65 @@ class MixedPreconditioner : public Dune::PreconditionerWithUpdate<X, Y>
     MixedPreconditioner(const M& A, size_t interior, bool use_dilu = false)
     {
         // Access double precision matrix data
-        int nrows = A.N();
-        int nnz = A.nonzeroes();
+        //int nrows = A.N();
+        //int nnz = A.nonzeroes();
         double_data_  = &A[0][0][0][0];
         prec_         = prec_alloc();
+
+#define BLOCK_JACOBI 1
+#if BLOCK_JACOBI
+        // Determine number of local connections
+        int nrows = interior;
+        int nnz=0;
+        for(auto row=A.begin(); row.index() < nrows; row++)
+        {
+            for(auto col = row->begin(); col != row->end(); ++col)
+            {
+                if(col.index() < nrows) nnz++;
+            }
+        }
+        iconn_ = new int[nnz];
 
         // allocate and initialize mixed-precision matrix
         mixed_matrix_ = bsr_alloc();
         bsr_init(mixed_matrix_, nrows, nnz, block_size);
+
+        // copy sparsity pattern from double-precision sub-matrix
+        int *rows = mixed_matrix_->rowptr;
+        int *cols = mixed_matrix_->colidx;
+
+        int iconn = 0;
+        int irow  = 0;
+        int icol  = 0;
+        rows[0]   = 0;
+        for(auto row=A.begin(); row.index() < nrows; row++)
+        {
+            for(auto col = row->begin(); col != row->end(); ++col)
+            {
+                if(col.index() < nrows)
+                {
+                    iconn_[icol] = iconn;
+                    cols[icol++] = col.index();
+                }
+                iconn++;
+            }
+            rows[++irow] = icol;
+        }
+/*
+        printf("nrows    = %ld\n", A.N());
+        printf("interior = %ld\n", interior);
+        printf("nnz      = %d\n", nnz);
+        printf("nconns   = %d\n", nconns);
+        printf("iconn    = %d\n", iconn_[nconns-1]);
+        getchar();
+*/
+#else
+        // allocate and initialize mixed-precision matrix
+        int nrows = A.N();
+        int nnz = A.nonzeroes();
+        mixed_matrix_ = bsr_alloc();
+        bsr_init(mixed_matrix_, nrows, nnz, block_size);
+        iconn_ = NULL;
 
         // copy sparsity pattern from double-precision matrix
         int *rows = mixed_matrix_->rowptr;
@@ -42,21 +93,22 @@ class MixedPreconditioner : public Dune::PreconditionerWithUpdate<X, Y>
         int irow = 0;
         int icol = 0;
         rows[0]  = 0;
-        for(auto row=A.begin(); row!=A.end(); row++)
+        for(auto row=A.begin(); row != A.end(); row++)
         {
             for(auto col = row->begin(); col != row->end(); ++col)
             {
                 cols[icol++] = col.index();
             }
-            rows[irow+1] = icol;
-            irow++;
+            rows[++irow] = icol;
         }
+#endif
+#undef BLOCK_JACOBI
 
         // allocate and initialize preconditioner
         prec_init(prec_,mixed_matrix_);
 
         // attribute initialization
-        nnz_ = nnz;
+        //nnz_ = nnz;
         use_dilu_ = use_dilu;
 
         // perform matrix factorization
@@ -71,6 +123,7 @@ class MixedPreconditioner : public Dune::PreconditionerWithUpdate<X, Y>
     {
         bsr_free(mixed_matrix_);
         prec_free(prec_);
+        if (iconn_ != NULL) delete [] iconn_;
     }
 
     //! @brief Update ilu0/dilu factorization
@@ -98,8 +151,8 @@ class MixedPreconditioner : public Dune::PreconditionerWithUpdate<X, Y>
     double const *double_data_;
     bsr_matrix *mixed_matrix_;
     prec_t *prec_;
-    int nnz_;
-
+    //int nnz_;
+    int *iconn_;
 
     //! @brief Dense mixed-precision matrix-vector multiplication
     //! (y = A.x)
@@ -165,13 +218,25 @@ update ()
     // transpose each dense block to make them column-major
     constexpr int N = block_size;
     constexpr int NN=N*N;
-
     double B[NN];
-    for(int k=0;k<nnz_;k++)
+
+    int nnz = mixed_matrix_->nnz;
+#define BLOCK_JACOBI 1
+#if BLOCK_JACOBI
+    for(int k=0;k<nnz;k++)
+    {
+        int kk = iconn_[k];
+        for(int i=0;i<N;i++) for(int j=0;j<N;j++) B[N*j+i] = double_data_[NN*kk + N*i + j];
+        for(int i=0;i<NN;i++) mixed_matrix_->dbl[NN*k + i] = B[i];
+    }
+#else
+    for(int k=0;k<nnz;k++)
     {
         for(int i=0;i<N;i++) for(int j=0;j<N;j++) B[N*j+i] = double_data_[NN*k + N*i + j];
         for(int i=0;i<NN;i++) mixed_matrix_->dbl[NN*k + i] = B[i];
     }
+#endif
+#undef BLOCK_JACOBI
 
     if      constexpr(N==1){OPM_THROW(std::invalid_argument, "MixedMatrixPreconditioner::update does not support block size == 1!\n");}
     else if constexpr(N==2) prec_ilu0_factorize2(prec_, mixed_matrix_, use_dilu_);
