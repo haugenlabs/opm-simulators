@@ -101,6 +101,7 @@ class MixedPreconditioner : public Dune::PreconditionerWithUpdate<X, Y>
             }
             rows[++irow] = icol;
         }
+
 #endif
 #undef BLOCK_JACOBI
 

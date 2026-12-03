@@ -75,6 +75,7 @@ void bsr_info(bsr_matrix *A)
     printf("rowptr= 0x%08lX\n",(uint64_t)A->rowptr);
     printf("colidx= 0x%08lX\n",(uint64_t)A->colidx);
     printf("dbl   = 0x%08lX\n",(uint64_t)A->dbl);
+    printf("flt   = 0x%08lX\n",(uint64_t)A->flt);
 
     printf("\n");
 }

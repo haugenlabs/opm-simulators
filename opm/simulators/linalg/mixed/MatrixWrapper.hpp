@@ -31,7 +31,7 @@ class MixedMatrixWrapper
     //! @param nnz number of nonzero blocks
     MixedMatrixWrapper(int nrows, int nnz)
     {
-        use_mixed_precision_ = false;
+        use_mixed_precision_ = true;
         nnz_ = nnz;
         M_ = bsr_alloc();
         bsr_init(M_, nrows, nnz, block_size);
